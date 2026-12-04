@@ -22,6 +22,16 @@ VERI = KOK / "data"
 CIKTI = KOK / "ciktilar"
 HESAP_ADI = "Ziraat"
 
+# Kategori başına aylık bütçe limitleri (TL)
+BUTCELER = {
+    "Market": 4500,
+    "Restoran": 1800,
+    "Ulaşım": 2500,
+    "Fatura": 2000,
+    "Eğlence": 1000,
+    "Giyim": 1200,
+}
+
 
 def veri_yukle():
     """data/gercek içinde CSV varsa onları okur, yoksa örnek döküm üretir."""
@@ -52,14 +62,17 @@ def main():
     print("3/4 Veritabanına yazılıyor...")
     with Veritabani(VERI / "finans.db") as db:
         db.hesap_kaydet(hesap)
+        db.butce_belirle(BUTCELER)
         aylik = db.aylik_ozet(HESAP_ADI)
         kategori = db.kategori_ozet(HESAP_ADI)
+        butce = db.butce_raporu(HESAP_ADI)
 
     print("4/4 Grafikler çiziliyor...")
     grafikler = {
         "aylik_gider.png": analiz.aylik_gider_grafigi(aylik),
         "kategoriler.png": analiz.kategori_grafigi(kategori),
         "isi_haritasi.png": analiz.isi_haritasi(hesap.to_dataframe()),
+        "butce_son_ay.png": analiz.butce_grafigi(butce[butce["ay"] == butce["ay"].max()]),
     }
     for dosya_adi, fig in grafikler.items():
         fig.savefig(CIKTI / dosya_adi, dpi=150)
@@ -74,6 +87,7 @@ def main():
     print(f"Grafikler: {CIKTI}")
 
     icgoru_raporu(hesap.to_dataframe(), aylik)
+    butce_uyarilari(butce)
 
 
 def icgoru_raporu(islemler, aylik):
@@ -99,6 +113,23 @@ def icgoru_raporu(islemler, aylik):
     print(f"Trend (doğrusal): {tahmin['trend_tahmini']:,.0f} TL "
           f"(aylık eğim: {tahmin['aylik_egim']:+,.0f} TL)")
     print(f"Son 3 ay ortalaması: {tahmin['hareketli_ortalama']:,.0f} TL")
+
+
+def butce_uyarilari(butce):
+    """Son ayın bütçe durumunu ve yıl boyunca kaç kez aşıldığını yazdırır."""
+    butce.to_csv(CIKTI / "butce_raporu.csv", index=False)
+    son_ay = butce[butce["ay"] == butce["ay"].max()]
+
+    print()
+    print(f"=== Bütçe durumu: {son_ay['ay'].iloc[0]} ===")
+    print(son_ay.drop(columns="ay").to_string(index=False))
+
+    asimlar = (butce["durum"] == "AŞILDI").groupby(butce["kategori"]).sum()
+    asimlar = asimlar[asimlar > 0].sort_values(ascending=False)
+    print()
+    print("Yıl boyunca bütçe aşımı (ay sayısı):")
+    for kategori_adi, adet in asimlar.items():
+        print(f"  {kategori_adi}: {adet}")
 
 
 if __name__ == "__main__":

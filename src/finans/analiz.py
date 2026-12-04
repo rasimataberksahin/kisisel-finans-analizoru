@@ -76,3 +76,24 @@ def isi_haritasi(islemler, haric=("Kira",)):
     fig.colorbar(resim, ax=ax, format=TL, label="TL")
     fig.tight_layout()
     return fig
+
+
+    
+
+def butce_grafigi(rapor):
+    """Tek bir ayın bütçe kullanımı. rapor: Veritabani.butce_raporu'nun bir aylık kısmı."""
+    veri = rapor.sort_values("kullanim_yuzde")
+    ay = veri["ay"].iloc[0]
+    fig, ax = plt.subplots(figsize=(10, 4.5))
+    cubuklar = ax.barh(veri["kategori"], veri["kullanim_yuzde"], color=ANA_RENK, height=0.6)
+    etiketler = [f"%{y:.0f}  {d}" for y, d in zip(veri["kullanim_yuzde"], veri["durum"])]
+    ax.bar_label(cubuklar, labels=etiketler, padding=4, color=IKINCIL_METIN)
+    ax.axvline(100, color="#191919", linestyle="--", linewidth=1)
+
+    ax.set_title(f"Bütçe kullanımı, {ay} (%, kesikli çizgi = limit)", loc="left",
+                 fontweight="bold")
+    ax.set_xlim(0, max(130, veri["kullanim_yuzde"].max() * 1.25))
+    _sadelestir(ax)
+    ax.grid(axis="y", visible=False)
+    fig.tight_layout()
+    return fig    

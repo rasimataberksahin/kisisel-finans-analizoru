@@ -159,3 +159,39 @@ def test_dogrusal_trend_tahmini():
     assert tahmin["trend_tahmini"] == 140.0
     assert tahmin["aylik_egim"] == 10.0
     assert tahmin["hareketli_ortalama"] == 125.0
+
+
+    
+
+# --- bütçe ---
+
+def test_butce_tekrar_belirlenince_guncellenir(tmp_path):
+    with Veritabani(tmp_path / "test.db") as db:
+        db.butce_belirle({"Market": 1000})
+        db.butce_belirle({"Market": 1500})
+        tablo = db.sorgu("SELECT * FROM butceler")
+    assert len(tablo) == 1
+    assert tablo["aylik_limit"][0] == 1500
+
+
+def test_butce_raporu_durumlari(tmp_path):
+    h = Hesap("Test")
+    h.ekle(Islem(date(2026, 1, 2), "POS MIGROS", -1200))   # limit 1000 → AŞILDI
+    h.ekle(Islem(date(2026, 1, 3), "POS UBER", -90))       # limit 100 → YAKIN
+    h.ekle(Islem(date(2026, 1, 4), "POS ZARA", -50))       # bütçesi yok → raporda yok
+    Kategorilendirici.varsayilan().uygula(h)
+
+    with Veritabani(tmp_path / "test.db") as db:
+        db.hesap_kaydet(h)
+        db.butce_belirle({"Market": 1000, "Ulaşım": 100})
+        rapor = db.butce_raporu("Test")
+
+    durumlar = dict(zip(rapor["kategori"], rapor["durum"]))
+    assert durumlar == {"Market": "AŞILDI", "Ulaşım": "YAKIN"}
+
+
+def test_negatif_butce_reddedilir(tmp_path):
+    import sqlite3
+    with pytest.raises(sqlite3.IntegrityError):
+        with Veritabani(tmp_path / "test.db") as db:
+            db.butce_belirle({"Market": -5})
