@@ -1,0 +1,61 @@
+"""Projenin giriş noktası: döküm üret → kategorize et → veritabanına yaz → grafik çiz."""
+
+import sys
+from pathlib import Path
+
+KOK = Path(__file__).resolve().parent
+sys.path.insert(0, str(KOK / "src"))
+
+import matplotlib
+matplotlib.use("Agg")    # pencere açmadan, sadece dosyaya çiz
+
+from finans import analiz
+from finans.kategorilendirici import Kategorilendirici
+from finans.modeller import Hesap
+from finans.veri_uretici import dokum_uret
+from finans.veritabani import Veritabani
+
+VERI = KOK / "data"
+CIKTI = KOK / "ciktilar"
+HESAP_ADI = "Ziraat"
+
+
+def main():
+    VERI.mkdir(exist_ok=True)
+    CIKTI.mkdir(exist_ok=True)
+
+    print("1/4 Döküm üretiliyor...")
+    df = dokum_uret()
+    df.to_csv(VERI / "ornek_dokum.csv", index=False)
+
+    print("2/4 İşlemler kategorize ediliyor...")
+    hesap = Hesap.dataframe_den(HESAP_ADI, df)
+    sayilar = Kategorilendirici.varsayilan().uygula(hesap)
+
+    print("3/4 Veritabanına yazılıyor...")
+    with Veritabani(VERI / "finans.db") as db:
+        db.hesap_kaydet(hesap)
+        aylik = db.aylik_ozet(HESAP_ADI)
+        kategori = db.kategori_ozet(HESAP_ADI)
+
+    print("4/4 Grafikler çiziliyor...")
+    grafikler = {
+        "aylik_gider.png": analiz.aylik_gider_grafigi(aylik),
+        "kategoriler.png": analiz.kategori_grafigi(kategori),
+        "isi_haritasi.png": analiz.isi_haritasi(hesap.to_dataframe()),
+    }
+    for dosya_adi, fig in grafikler.items():
+        fig.savefig(CIKTI / dosya_adi, dpi=150)
+
+    en_buyuk = kategori.iloc[0]
+    print()
+    print(hesap)
+    print(f"Kategorisiz işlem: {sayilar.get('Diğer', 0)}")
+    print(f"En çok harcanan kategori: {en_buyuk['kategori']} ({en_buyuk['toplam']:,.0f} TL)")
+    print(f"Aylık ortalama gider: {aylik['gider'].mean():,.0f} TL")
+    print(f"Aylık ortalama birikim: {aylik['net'].mean():,.0f} TL")
+    print(f"Grafikler: {CIKTI}")
+
+
+if __name__ == "__main__":
+    main()
