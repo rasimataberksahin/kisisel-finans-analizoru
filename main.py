@@ -11,7 +11,7 @@ import pandas as pd
 
 matplotlib.use("Agg")    # pencere açmadan, sadece dosyaya çiz
 
-from finans import analiz
+from finans import analiz, icgoruler
 from finans.kategorilendirici import Kategorilendirici
 from finans.modeller import Hesap
 from finans.okuyucular import otomatik_oku
@@ -72,6 +72,33 @@ def main():
     print(f"Aylık ortalama gider: {aylik['gider'].mean():,.0f} TL")
     print(f"Aylık ortalama birikim: {aylik['net'].mean():,.0f} TL")
     print(f"Grafikler: {CIKTI}")
+
+    icgoru_raporu(hesap.to_dataframe(), aylik)
+
+
+def icgoru_raporu(islemler, aylik):
+    """Anormal harcamaları, düzenli ödemeleri ve tahmini yazdırır, CSV'ye kaydeder."""
+    anormal = icgoruler.anormal_harcamalar(islemler)
+    duzenli = icgoruler.duzenli_odemeler(islemler)
+    tahmin = icgoruler.gider_tahmini(aylik)
+
+    anormal.to_csv(CIKTI / "anormal_harcamalar.csv", index=False)
+    duzenli.to_csv(CIKTI / "duzenli_odemeler.csv")
+
+    print()
+    print(f"=== Anormal harcamalar: {len(anormal)} adet (ilk 5) ===")
+    print(anormal.head(5).to_string(index=False))
+
+    print()
+    print(f"=== Düzenli ödemeler: {len(duzenli)} adet ===")
+    print(duzenli.to_string())
+    print(f"Yıllık toplam: {duzenli['yillik_maliyet'].sum():,.0f} TL")
+
+    print()
+    print("=== Gelecek ay gider tahmini ===")
+    print(f"Trend (doğrusal): {tahmin['trend_tahmini']:,.0f} TL "
+          f"(aylık eğim: {tahmin['aylik_egim']:+,.0f} TL)")
+    print(f"Son 3 ay ortalaması: {tahmin['hareketli_ortalama']:,.0f} TL")
 
 
 if __name__ == "__main__":

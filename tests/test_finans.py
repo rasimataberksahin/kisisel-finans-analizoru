@@ -8,6 +8,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+import pandas as pd
+
+from finans import icgoruler
 from finans.kategorilendirici import Kategorilendirici
 from finans.modeller import Hesap, Islem
 from finans.okuyucular import otomatik_oku, turkce_sayi
@@ -80,7 +83,6 @@ def test_iki_kez_kaydetmek_veriyi_ikiye_katlamaz(tmp_path):
         adet = db.sorgu("SELECT COUNT(*) AS n FROM islemler")["n"][0]
     assert adet == len(h)
 
-    
 
 # --- okuyucular ---
 
@@ -109,3 +111,51 @@ def test_taninmayan_format_hata_verir(tmp_path):
     yol.write_text("x;y\n1;2\n", encoding="utf-8")
     with pytest.raises(ValueError):
         otomatik_oku(yol)
+
+
+# --- içgörüler ---
+
+def test_anormal_harcama_bulunur():
+    tutarlar = [-100, -110, -95, -105, -100, -98, -102, -107, -1000]
+    islemler = pd.DataFrame({
+        "tarih": pd.date_range("2026-01-01", periods=len(tutarlar)),
+        "aciklama": "POS MIGROS",
+        "tutar": tutarlar,
+        "kategori": "Market",
+    })
+    sonuc = icgoruler.anormal_harcamalar(islemler)
+    assert list(sonuc["tutar"]) == [1000]
+
+
+def test_az_islemli_kategoride_anormal_aranmaz():
+    islemler = pd.DataFrame({
+        "tarih": pd.date_range("2026-01-01", periods=3),
+        "aciklama": "POS ZARA",
+        "tutar": [-100, -100, -5000],
+        "kategori": "Giyim",
+    })
+    assert icgoruler.anormal_harcamalar(islemler).empty
+
+
+def test_duzenli_odeme_bulunur_rastgele_harcama_bulunmaz():
+    netflix = pd.DataFrame({
+        "tarih": pd.to_datetime(["2026-01-20", "2026-02-20", "2026-03-20", "2026-04-20"]),
+        "aciklama": "NETFLIX",
+        "tutar": [-230, -230, -235, -230],
+    })
+    market = pd.DataFrame({
+        "tarih": pd.to_datetime(["2026-01-03", "2026-02-17", "2026-03-09", "2026-04-28"]),
+        "aciklama": ["POS MIGROS 1", "POS MIGROS 2", "POS MIGROS 3", "POS MIGROS 4"],
+        "tutar": [-120, -900, -60, -450],
+    })
+    islemler = pd.concat([netflix, market], ignore_index=True)
+    sonuc = icgoruler.duzenli_odemeler(islemler)
+    assert list(sonuc.index) == ["NETFLIX"]
+
+
+def test_dogrusal_trend_tahmini():
+    aylik = pd.DataFrame({"gider": [100.0, 110.0, 120.0, 130.0]})   # her ay +10
+    tahmin = icgoruler.gider_tahmini(aylik, pencere=2)
+    assert tahmin["trend_tahmini"] == 140.0
+    assert tahmin["aylik_egim"] == 10.0
+    assert tahmin["hareketli_ortalama"] == 125.0
