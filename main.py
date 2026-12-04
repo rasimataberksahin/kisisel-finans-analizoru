@@ -1,4 +1,4 @@
-"""Projenin giriş noktası: döküm üret → kategorize et → veritabanına yaz → grafik çiz."""
+"""Projenin giriş noktası: döküm oku/üret → kategorize et → veritabanına yaz → grafik çiz."""
 
 import sys
 from pathlib import Path
@@ -7,12 +7,15 @@ KOK = Path(__file__).resolve().parent
 sys.path.insert(0, str(KOK / "src"))
 
 import matplotlib
+import pandas as pd
+
 matplotlib.use("Agg")    # pencere açmadan, sadece dosyaya çiz
 
 from finans import analiz
 from finans.kategorilendirici import Kategorilendirici
 from finans.modeller import Hesap
-from finans.veri_uretici import dokum_uret
+from finans.okuyucular import otomatik_oku
+from finans.veri_uretici import banka_formatlarinda_yaz, dokum_uret
 from finans.veritabani import Veritabani
 
 VERI = KOK / "data"
@@ -20,13 +23,27 @@ CIKTI = KOK / "ciktilar"
 HESAP_ADI = "Ziraat"
 
 
+def veri_yukle():
+    """data/gercek içinde CSV varsa onları okur, yoksa örnek döküm üretir."""
+    gercek_dosyalar = sorted((VERI / "gercek").glob("*.csv"))
+    if gercek_dosyalar:
+        print(f"1/4 Gerçek döküm okunuyor ({len(gercek_dosyalar)} dosya)...")
+        parcalar = [otomatik_oku(yol) for yol in gercek_dosyalar]
+        df = pd.concat(parcalar, ignore_index=True).drop_duplicates()
+        return df.sort_values("tarih", kind="stable", ignore_index=True)
+
+    print("1/4 Örnek döküm üretiliyor...")
+    df = dokum_uret()
+    df.to_csv(VERI / "ornek_dokum.csv", index=False)
+    banka_formatlarinda_yaz(df, VERI / "ornekler")
+    return df
+
+
 def main():
     VERI.mkdir(exist_ok=True)
     CIKTI.mkdir(exist_ok=True)
 
-    print("1/4 Döküm üretiliyor...")
-    df = dokum_uret()
-    df.to_csv(VERI / "ornek_dokum.csv", index=False)
+    df = veri_yukle()
 
     print("2/4 İşlemler kategorize ediliyor...")
     hesap = Hesap.dataframe_den(HESAP_ADI, df)

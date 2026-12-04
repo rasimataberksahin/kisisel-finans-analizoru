@@ -7,10 +7,11 @@ Banka hesap dökümünü okuyan, harcamaları otomatik kategorize eden, SQLite v
 ## Öne çıkanlar
 
 - **OOP tasarım:** `Islem` (dataclass), `Hesap` (composition), soyut `Kural` sınıfı ve ondan türeyen kurallar (inheritance + polymorphism), `with` ile kullanılan `Veritabani` (context manager)
+- **Gerçek döküm desteği:** farklı banka formatlarını (tek tutar / borç-alacak) otomatik tanıyan okuyucular (Adapter + Factory), Türkçe sayı/tarih ve cp1254 kodlama desteği
 - **NumPy ile gerçekçi veri:** Poisson (harcama sıklığı), Gamma (harcama tutarı), Normal (fatura dalgalanması), kışın artan doğalgaz faturası
 - **SQL:** parametreli sorgular (SQL injection'a karşı), `CASE WHEN`, `GROUP BY`, idempotent kayıt
 - **Pandas + Matplotlib:** pivot tablo, ısı haritası, raporlama grafikleri
-- **Testler:** pytest ile 9 otomatik test
+- **Testler:** pytest ile 16 otomatik test
 
 ## Bulgular (12 aylık örnek veri)
 
@@ -31,15 +32,16 @@ Banka hesap dökümünü okuyan, harcamaları otomatik kategorize eden, SQLite v
 
 ```
 kisisel-finans-analizoru/
-├── main.py                    # pipeline: üret → kategorize et → kaydet → çiz
+├── main.py                    # pipeline: oku/üret → kategorize et → kaydet → çiz
 ├── src/finans/
 │   ├── modeller.py            # Islem, Hesap
+│   ├── okuyucular.py          # banka formatı okuyucuları
 │   ├── veri_uretici.py        # NumPy ile sahte döküm
 │   ├── kategorilendirici.py   # Kural (ABC), GelirKurali, AnahtarKelimeKurali
 │   ├── veritabani.py          # SQLite + SQL özet sorguları
 │   └── analiz.py              # grafikler
 ├── tests/test_finans.py       # pytest
-├── data/                      # üretilen CSV (veritabanı git'e eklenmez)
+├── data/                      # örnek CSV'ler (veritabanı git'e eklenmez)
 └── ciktilar/                  # grafikler
 ```
 
@@ -51,7 +53,25 @@ python main.py        # tüm pipeline
 python -m pytest      # testler
 ```
 
-> Veriler tamamen sentetiktir (seed=42). Gerçek dökümünüzü `data/gercek/` klasörüne koyabilirsiniz; bu klasör `.gitignore` ile GitHub'a yüklenmez.
+## Kendi dökümünü kullanma
+
+1. Bankandan hesap dökümünü CSV olarak indir (`;` ile ayrılmış).
+2. Dosyayı `data/gercek/` klasörüne koy (birden fazla dosya olabilir).
+3. `python main.py` çalıştır; format, sütun başlıklarından otomatik tanınır.
+
+| Format | Sütunlar | Tarih |
+| --- | --- | --- |
+| A | İşlem Tarihi; Açıklama; Tutar | GG.AA.YYYY |
+| B | Tarih; Açıklama; Borç; Alacak | GG/AA/YYYY |
+
+Yeni bir format eklemek için `okuyucular.py`'da `DokumOkuyucu`'dan türeyen bir sınıf yazıp `OKUYUCULAR` listesine eklemek yeterli.
+
+> `data/gercek/` `.gitignore`'da olduğu için GitHub'a yüklenmez. Repodaki örnek veriler tamamen sentetiktir (seed=42).
+
+## Sınırlılıklar
+
+- Birden fazla dosya birleştirilirken tekrar eden satırlar silinir. Aynı gün, aynı açıklama ve tutarla yapılmış iki gerçek işlem tek işlem sayılır.
+- Kategorilendirme anahtar kelimeye dayalıdır; listede olmayan işyerleri "Diğer" kategorisine düşer.
 
 ---
 
@@ -61,12 +81,13 @@ A Python project that reads a bank statement, auto-categorizes transactions, sto
 
 **Highlights**
 
-- **OOP:** dataclass model, composition, an abstract `Kural` (rule) class with polymorphic rule subclasses, and a context-manager database class
+- **OOP:** dataclass model, composition, an abstract rule class with polymorphic subclasses, and a database class used with `with` (context manager)
+- **Real statements:** bank-format readers (Adapter + Factory) that auto-detect the format, with support for Turkish number/date formats and cp1254 encoding
 - **Data:** realistic synthetic data generated with NumPy (Poisson, Gamma, Normal)
-- **SQL:** parameterized SQL queries, idempotent writes
+- **SQL:** parameterized queries, idempotent writes
 - **Analysis:** Pandas pivot tables, Matplotlib charts
-- **Tests:** 9 pytest tests
+- **Tests:** 16 pytest tests
 
-**Run:** `pip install -r requirements.txt`, then `python main.py`; tests with `python -m pytest`.
+**Run:** `pip install -r requirements.txt`, then `python main.py`; tests with `python -m pytest`. To analyze your own statement, put the CSV files in `data/gercek/`.
 
 **Findings:** average monthly spending is 28,214 TL with 16,786 TL saved per month. Rent is the largest expense; groceries come next. Spending rises in winter because of the gas bill.

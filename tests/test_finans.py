@@ -10,7 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from finans.kategorilendirici import Kategorilendirici
 from finans.modeller import Hesap, Islem
-from finans.veri_uretici import dokum_uret
+from finans.okuyucular import otomatik_oku, turkce_sayi
+from finans.veri_uretici import banka_formatlarinda_yaz, dokum_uret
 from finans.veritabani import Veritabani
 
 
@@ -78,3 +79,33 @@ def test_iki_kez_kaydetmek_veriyi_ikiye_katlamaz(tmp_path):
         db.hesap_kaydet(h)
         adet = db.sorgu("SELECT COUNT(*) AS n FROM islemler")["n"][0]
     assert adet == len(h)
+
+    
+
+# --- okuyucular ---
+
+@pytest.mark.parametrize("metin, beklenen", [
+    ("1.234,56", 1234.56),
+    ("-45.000,00 TL", -45000.0),
+    ("152,60", 152.6),
+    ("", 0.0),
+    (12.5, 12.5),
+])
+def test_turkce_sayi(metin, beklenen):
+    assert turkce_sayi(metin) == beklenen
+
+
+def test_iki_banka_formati_ayni_sonucu_verir(tmp_path):
+    orijinal = dokum_uret(ay_sayisi=2)
+    banka_formatlarinda_yaz(orijinal, tmp_path)
+    a = otomatik_oku(tmp_path / "format_a.csv")
+    b = otomatik_oku(tmp_path / "format_b.csv")
+    assert a.equals(orijinal)
+    assert b.equals(orijinal)
+
+
+def test_taninmayan_format_hata_verir(tmp_path):
+    yol = tmp_path / "garip.csv"
+    yol.write_text("x;y\n1;2\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        otomatik_oku(yol)

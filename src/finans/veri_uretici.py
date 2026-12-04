@@ -62,3 +62,29 @@ def dokum_uret(baslangic="2025-12-01", ay_sayisi=12, seed=42):
     df = pd.DataFrame(satirlar, columns=["tarih", "aciklama", "tutar"])
     df["tutar"] = df["tutar"].round(2)
     return df.sort_values("tarih", kind="stable", ignore_index=True)
+
+    
+
+def _turkce_yaz(sayi):
+    """45000.5 → '45.000,50'"""
+    return f"{sayi:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def banka_formatlarinda_yaz(df, klasor):
+    """Standart dökümü iki farklı banka formatında CSV olarak kaydeder (okuyucuları denemek için)."""
+    klasor.mkdir(parents=True, exist_ok=True)
+
+    format_a = pd.DataFrame({
+        "İşlem Tarihi": df["tarih"].dt.strftime("%d.%m.%Y"),
+        "Açıklama": df["aciklama"],
+        "Tutar": df["tutar"].map(_turkce_yaz),
+    })
+    format_a.to_csv(klasor / "format_a.csv", sep=";", index=False, encoding="utf-8-sig")
+
+    format_b = pd.DataFrame({
+        "Tarih": df["tarih"].dt.strftime("%d/%m/%Y"),
+        "Açıklama": df["aciklama"],
+        "Borç": df["tutar"].where(df["tutar"] < 0).abs().map(_turkce_yaz, na_action="ignore"),
+        "Alacak": df["tutar"].where(df["tutar"] > 0).map(_turkce_yaz, na_action="ignore"),
+    })
+    format_b.to_csv(klasor / "format_b.csv", sep=";", index=False, encoding="cp1254")
