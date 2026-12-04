@@ -6,7 +6,9 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+KOK = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(KOK / "src"))
+sys.path.insert(0, str(KOK))
 
 import pandas as pd
 
@@ -14,8 +16,10 @@ from finans import icgoruler
 from finans.kategorilendirici import Kategorilendirici
 from finans.modeller import Hesap, Islem
 from finans.okuyucular import otomatik_oku, turkce_sayi
+from finans.rapor import html_rapor_yaz
 from finans.veri_uretici import banka_formatlarinda_yaz, dokum_uret
 from finans.veritabani import Veritabani
+from main import argumanlari_oku
 
 
 def ornek_hesap():
@@ -161,8 +165,6 @@ def test_dogrusal_trend_tahmini():
     assert tahmin["hareketli_ortalama"] == 125.0
 
 
-    
-
 # --- bütçe ---
 
 def test_butce_tekrar_belirlenince_guncellenir(tmp_path):
@@ -195,3 +197,30 @@ def test_negatif_butce_reddedilir(tmp_path):
     with pytest.raises(sqlite3.IntegrityError):
         with Veritabani(tmp_path / "test.db") as db:
             db.butce_belirle({"Market": -5})
+
+
+# --- komut satırı ve rapor ---
+
+def test_varsayilan_argumanlar():
+    args = argumanlari_oku([])
+    assert args.seed == 42
+    assert args.ay_sayisi == 12
+    assert args.ayrintili is False
+
+
+def test_argumanlar_degistirilebilir(tmp_path):
+    args = argumanlari_oku(["--seed", "7", "--ay-sayisi", "24", "--cikti", str(tmp_path), "-v"])
+    assert (args.seed, args.ay_sayisi, args.cikti, args.ayrintili) == (7, 24, tmp_path, True)
+
+
+def test_html_rapor_tek_dosya_olusur(tmp_path):
+    resim = tmp_path / "grafik.png"
+    resim.write_bytes(b"\x89PNG sahte")
+    tablo = pd.DataFrame({"kategori": ["Market"], "toplam": [1234.5]})
+
+    yol = html_rapor_yaz(tmp_path / "rapor.html", {"İşlem sayısı": 3},
+                         {"Kategoriler": tablo}, [resim])
+    icerik = yol.read_text(encoding="utf-8")
+    assert "Market" in icerik
+    assert "1,234.50" in icerik
+    assert "data:image/png;base64," in icerik      # resim dosyanın içine gömülü

@@ -1,6 +1,8 @@
 # Kişisel Finans Analizörü
 
-Banka hesap dökümünü okuyan, harcamaları otomatik kategorize eden, SQLite veritabanına kaydeden, anormal harcamaları ve düzenli ödemeleri bulan, bütçe aşımlarını raporlayan ve gelecek ayın giderini tahmin eden bir Python projesi.
+![Testler](https://github.com/rasimataberksahin/kisisel-finans-analizoru/actions/workflows/testler.yml/badge.svg)
+
+Banka hesap dökümünü okuyan, harcamaları otomatik kategorize eden, SQLite veritabanına kaydeden, anormal harcamaları ve düzenli ödemeleri bulan, bütçe aşımlarını raporlayan, gelecek ayın giderini tahmin eden ve tek dosyalık bir HTML rapor üreten Python projesi.
 
 ![Aylık gider](ciktilar/aylik_gider.png)
 
@@ -11,9 +13,10 @@ Banka hesap dökümünü okuyan, harcamaları otomatik kategorize eden, SQLite v
 - **Akıllı analizler:** kategori bazında IQR ile anormal harcama tespiti, düzenli ödemeleri (kira, fatura, abonelik) otomatik bulma, doğrusal trend (`np.polyfit`) ve hareketli ortalama ile gider tahmini
 - **Bütçe sistemi:** kategori başına aylık limit, her ay için AŞILDI / YAKIN / OK uyarısı
 - **SQL:** iki tablo, `JOIN`, CTE (`WITH`), UPSERT (`ON CONFLICT`), `CHECK` kısıtı, `CASE WHEN`, parametreli sorgular (SQL injection'a karşı), idempotent kayıt
+- **Profesyonel altyapı:** `argparse` ile komut satırı, `logging`, grafikleri gömülü tek dosyalık HTML rapor, GitHub Actions ile otomatik test (CI)
 - **NumPy ile gerçekçi veri:** Poisson (harcama sıklığı), Gamma (harcama tutarı), Normal (fatura dalgalanması), kışın artan doğalgaz faturası
 - **Pandas + Matplotlib:** `groupby().transform()`, named aggregation, pivot tablo, ısı haritası
-- **Testler:** pytest ile 23 otomatik test
+- **Testler:** pytest ile 26 otomatik test
 
 ## Bulgular (12 aylık örnek veri)
 
@@ -52,7 +55,7 @@ Banka hesap dökümünü okuyan, harcamaları otomatik kategorize eden, SQLite v
 
 ```
 kisisel-finans-analizoru/
-├── main.py                    # pipeline: oku/üret → kategorize et → kaydet → çiz → içgörü → bütçe
+├── main.py                    # komut satırı + pipeline: oku/üret → kategorize et → kaydet → analiz et → raporla
 ├── src/finans/
 │   ├── modeller.py            # Islem, Hesap
 │   ├── okuyucular.py          # banka formatı okuyucuları
@@ -60,10 +63,12 @@ kisisel-finans-analizoru/
 │   ├── kategorilendirici.py   # Kural (ABC), GelirKurali, AnahtarKelimeKurali
 │   ├── veritabani.py          # SQLite: işlemler + bütçeler, SQL raporları
 │   ├── icgoruler.py           # anormal harcama, düzenli ödeme, tahmin
-│   └── analiz.py              # grafikler
+│   ├── analiz.py              # grafikler
+│   └── rapor.py               # tek dosyalık HTML rapor
 ├── tests/test_finans.py       # pytest
+├── .github/workflows/         # her yüklemede testleri çalıştıran CI
 ├── data/                      # örnek CSV'ler (veritabanı git'e eklenmez)
-└── ciktilar/                  # grafikler ve rapor CSV'leri
+└── ciktilar/                  # grafikler, rapor CSV'leri, rapor.html
 ```
 
 ## Çalıştırma
@@ -73,6 +78,25 @@ pip install -r requirements.txt
 python main.py        # tüm pipeline
 python -m pytest      # testler
 ```
+
+Çalışma bitince `ciktilar/rapor.html` dosyası oluşur. Grafikler dosyanın içine gömülü olduğu için tek başına açılabilir ve paylaşılabilir.
+
+## Komut satırı
+
+```bash
+python main.py --help                                  # bütün seçenekler
+python main.py --girdi data/gercek --cikti raporlar    # kendi dökümün, başka çıktı klasörü
+python main.py --seed 7 --ay-sayisi 24 -v              # farklı örnek veri, ayrıntılı log
+```
+
+| Seçenek | Varsayılan | Açıklama |
+| --- | --- | --- |
+| `--girdi` | `data/gercek` | Banka dökümü CSV'lerinin klasörü; boşsa örnek veri üretilir |
+| `--cikti` | `ciktilar` | Grafik, CSV ve HTML raporun yazılacağı klasör |
+| `--veritabani` | `data/finans.db` | SQLite dosyası |
+| `--seed` | `42` | Örnek veri için rastgelelik tohumu |
+| `--ay-sayisi` | `12` | Örnek veri kaç ay olsun |
+| `-v` | kapalı | Hata ayıklama (DEBUG) loglarını da göster |
 
 Bütçe limitleri `main.py`'ın başındaki `BUTCELER` sözlüğünden değiştirilebilir.
 
@@ -103,7 +127,7 @@ Yeni bir format eklemek için `okuyucular.py`'da `DokumOkuyucu`'dan türeyen bir
 
 ## English
 
-A Python project that reads a bank statement, auto-categorizes transactions, stores them in SQLite, detects unusual spending and recurring payments, tracks monthly budgets, forecasts next month's spending, and produces charts.
+A Python project that reads a bank statement, auto-categorizes transactions, stores them in SQLite, detects unusual spending and recurring payments, tracks monthly budgets, forecasts next month's spending, and produces charts plus a single-file HTML report.
 
 **Highlights**
 
@@ -112,8 +136,9 @@ A Python project that reads a bank statement, auto-categorizes transactions, sto
 - **Insights:** per-category IQR outlier detection, automatic detection of recurring payments, and a spending forecast using a linear trend (`np.polyfit`) and a moving average
 - **Budgets:** monthly limit per category, with an over / near / ok status for each month
 - **SQL:** two tables, `JOIN`, a CTE, UPSERT, a `CHECK` constraint, parameterized queries, idempotent writes
-- **Tests:** 23 pytest tests
+- **Engineering:** `argparse` CLI, `logging`, a self-contained HTML report, and GitHub Actions CI
+- **Tests:** 26 pytest tests
 
-**Run:** `pip install -r requirements.txt`, then `python main.py`; tests with `python -m pytest`. To analyze your own statement, put the CSV files in `data/gercek/`.
+**Run:** `pip install -r requirements.txt`, then `python main.py` (see `python main.py --help` for options); tests with `python -m pytest`. To analyze your own statement, put the CSV files in `data/gercek/`.
 
 **Findings:** average monthly spending is 28,214 TL with 16,786 TL saved per month. The project flags 19 unusual transactions, finds 5 recurring payments (198,703 TL per year), and shows that the restaurant and grocery budgets were exceeded in 6 of 12 months. Next month's forecast is 28,495 TL.
